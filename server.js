@@ -1,11 +1,13 @@
 const express=require('express'),D=require('better-sqlite3'),bc=require('bcryptjs'),cr=require('crypto');
 const db=new D(process.env.DB||'data.db');
-// Cấu hình bảng nhập liệu: [cột, kiểu, nhãn]
+// Cấu hình bảng nhập liệu: [cột, kiểu, nhãn, không bắt buộc (1)]
 const T={
-pharmacy_daily_sales:{b:1,label:'Sổ Thu',gen:'cost REAL GENERATED ALWAYS AS (revenue-profit) STORED',cols:[['sale_date','date','Ngày'],['revenue','num','Doanh thu'],['profit','num','Lợi nhuận']]},
-pharmacy_expenses:{b:1,label:'Sổ Chi Linh Hoạt',cols:[['expense_date','date','Ngày'],['expense_type','sel:purchase=Nhập hàng,personal=Chi cá nhân','Loại'],['amount','num','Số tiền'],['note','opt','Nguồn / Mục đích']]},
+pharmacy_daily_sales:{b:1,label:'Sổ Thu',hint:'Chỉ ghi tiền mặt. Tiền khách chuyển khoản ghi ở Sổ Chuyển Khoản',gen:'cost REAL GENERATED ALWAYS AS (revenue-profit) STORED',cols:[['sale_date','date','Ngày'],['revenue','num','Doanh thu'],['profit','num','Lợi nhuận']]},
+pharmacy_expenses:{b:1,label:'Sổ Chi Linh Hoạt',hint:'Ghi mọi khoản chi bằng tiền mặt trong két, kể cả tiền chủ rút từ tài khoản đưa vào két để nhập hàng',cols:[['expense_date','date','Ngày'],['expense_type','sel:purchase=Nhập hàng,personal=Chi cá nhân','Loại'],['amount','num','Số tiền'],['note','opt','Nguồn / Mục đích']]},
 pharmacy_fixed_expenses:{b:1,label:'Sổ Chi Cố Định',cols:[['month','month','Tháng'],['name','text','Khoản chi'],['amount','num','Số tiền']]},
 pharmacy_capital_adjustments:{b:1,label:'Điều chỉnh vốn',cols:[['month','month','Tháng'],['amount','num','Số tiền (+ tăng, - giảm)'],['note','text','Lý do']]},
+// Sổ Chuyển Khoản: tiền trong tài khoản ngân hàng, tính riêng, không cộng vào tiền mặt
+pharmacy_transfers:{b:1,label:'Sổ Chuyển Khoản',hint:'Tính riêng với tiền mặt. "Rút tiền đưa vào két" được cộng vào vốn tiền mặt; khoản nhập hàng trả bằng số tiền đó vẫn ghi ở Sổ Chi. Số dư CK của tháng là lợi nhuận CK',cols:[['transfer_date','date','Ngày'],['kind','sel:in=Tiền CK,to_cash=Rút tiền đưa vào két','Loại'],['amount','num','Số tiền'],['note','opt','Ghi chú',1]]},
 cafe_expenses:{b:2,label:'Sổ Chi',cols:[['expense_date','date','Ngày'],['amount','num','Số tiền'],['description','opt','Mục đích'],['vendor','opt','Nguồn'],['season','season','Mùa vụ']]},
 cafe_labor:{b:2,label:'Tính Công',gen:'amount REAL GENERATED ALWAYS AS (ROUND(kg*unit_price)) STORED',cols:[['work_date','date','Ngày'],['kg','num','Số kí'],['unit_price','optnum','Đơn giá'],['team','opt','Đội'],['season','season','Mùa vụ']]},
 cafe_sales:{b:2,label:'Sổ Thu',gen:'amount REAL GENERATED ALWAYS AS (ROUND(kg*unit_price)) STORED',cols:[['sale_date','date','Ngày'],['kg','num','Số kí'],['unit_price','num','Đơn giá'],['source','opt','Nguồn thu'],['season','season','Mùa vụ']]}};
@@ -40,6 +42,10 @@ if(!db.prepare('SELECT 1 FROM users WHERE is_admin=1 AND is_active=1').get()){
 // Nâng cấp DB cũ: thêm cột Mùa vụ cho 3 sổ cafe, mặc định = năm của ngày
 for(const t of ['cafe_expenses','cafe_labor','cafe_sales']){addCol(t,'season','TEXT');db.exec(`UPDATE ${t} SET season=substr(${T[t].cols[0][0]},1,4) WHERE season IS NULL OR season=''`)}
 [['pharmacy_expenses','note','note'],['cafe_labor','team','team'],['cafe_expenses','description','description'],['cafe_expenses','vendor','vendor'],['cafe_sales','source','source'],['cafe_labor','unit_price','CAST(CAST(unit_price AS INTEGER) AS TEXT)']].forEach(([t,c,e])=>db.exec(`INSERT OR IGNORE INTO options(business_id,field,value) SELECT DISTINCT business_id,'${t}.${c}',${e} FROM ${t} WHERE ${c} IS NOT NULL AND ${c}<>''`));
+// Sổ Chuyển Khoản bản cũ chia tay phần vốn/lợi nhuận: gộp về "Tiền CK" (lợi nhuận nay tự tính)
+db.exec("UPDATE pharmacy_transfers SET kind='in' WHERE kind IN('in_cost','in_profit')");
+// "Nhập hàng bằng CK" đổi thành "Rút tiền đưa vào két" (chủ rút tiền tài khoản đưa nhân viên trả tiền hàng)
+db.exec("UPDATE pharmacy_transfers SET kind='to_cash' WHERE kind='purchase'");
 // Khoản bỏ -686.000 của tháng 10 (theo Notion, ô Dư nợ vốn tháng 11 để trống): tự thêm 1 lần khi đã có dữ liệu nhà thuốc tháng 11
 if(!db.prepare("SELECT 1 FROM settings WHERE business_id=1 AND key='seed_adj_2026_11'").get()&&db.prepare("SELECT 1 FROM pharmacy_daily_sales WHERE business_id=1 AND substr(sale_date,1,7)='2026-11'").get()){
  db.prepare("INSERT INTO pharmacy_capital_adjustments(business_id,month,amount,note) VALUES(1,'2026-11',686000,'Bỏ khoản -686.000 của tháng 10, tính lại vốn từ tháng 11')").run();db.prepare("INSERT INTO settings VALUES(1,'seed_adj_2026_11','1')").run()}
@@ -134,12 +140,15 @@ app.delete('/api/users/:id',...A,sys,wrap(async(req,res)=>{const u=target(req);i
 // ================= SỔ SÁCH =================
 app.get('/api/dashboard',...A,(req,res)=>{const b=+req.query.b;if(!role(req,b))return res.status(403).json({error:'Không có quyền'});
  const type=q('SELECT type FROM businesses WHERE id=?',b)[0].type,m={};
- if(type=='pharmacy'){const g=k=>m[k]??={m:k,revenue:0,profit:0,cost:0,purchase:0,personal:0,fixed:0,adj:0};
+ if(type=='pharmacy'){const g=k=>m[k]??={m:k,revenue:0,profit:0,cost:0,purchase:0,personal:0,fixed:0,adj:0,ck_in:0,ck_to_cash:0};
   q("SELECT substr(sale_date,1,7) k,SUM(revenue) r,SUM(profit) p,SUM(cost) c FROM pharmacy_daily_sales WHERE business_id=? GROUP BY k",b).forEach(r=>Object.assign(g(r.k),{revenue:r.r,profit:r.p,cost:r.c}));
   q("SELECT substr(expense_date,1,7) k,expense_type t,SUM(amount) a FROM pharmacy_expenses WHERE business_id=? GROUP BY k,t",b).forEach(r=>g(r.k)[r.t]=r.a);
   q("SELECT month k,SUM(amount) a FROM pharmacy_fixed_expenses WHERE business_id=? GROUP BY k",b).forEach(r=>g(r.k).fixed=r.a);
   q("SELECT month k,SUM(amount) a FROM pharmacy_capital_adjustments WHERE business_id=? GROUP BY k",b).forEach(r=>g(r.k).adj=r.a);
-  let cap=0;return res.json({type,rows:Object.values(m).sort((x,y)=>x.m<y.m?-1:1).map(r=>({...r,net:r.profit-r.personal-r.fixed,capital:cap+=r.cost-r.purchase+r.adj}))})}
+  q("SELECT substr(transfer_date,1,7) k,kind t,SUM(amount) a FROM pharmacy_transfers WHERE business_id=? GROUP BY k,t",b).forEach(r=>g(r.k)['ck_'+r.t]=r.a);
+  // Tiền mặt và chuyển khoản tính riêng. Tiền rút từ tài khoản đưa vào két = vốn bơm vào tiền mặt (khoản nhập hàng tương ứng đã ghi ở Sổ Chi).
+  // Số dư CK của tháng = Tiền CK − Rút tiền đưa vào két = lợi nhuận CK (cuối tháng chủ chuyển về tài khoản cá nhân)
+  let cap=0;return res.json({type,rows:Object.values(m).sort((x,y)=>x.m<y.m?-1:1).map(r=>({...r,net:r.profit-r.personal-r.fixed,capital:cap+=r.cost-r.purchase+r.adj+r.ck_to_cash,ck_bal:r.ck_in-r.ck_to_cash}))})}
  const g=k=>m[k]??={m:k,income:0,expense:0,labor:0};
  q("SELECT COALESCE(NULLIF(season,''),substr(sale_date,1,4)) k,SUM(amount) a FROM cafe_sales WHERE business_id=? GROUP BY k",b).forEach(r=>g(r.k).income=r.a);
  q("SELECT COALESCE(NULLIF(season,''),substr(expense_date,1,4)) k,SUM(amount) a FROM cafe_expenses WHERE business_id=? GROUP BY k",b).forEach(r=>g(r.k).expense=r.a);
