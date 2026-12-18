@@ -90,7 +90,7 @@ async function tbl(n){const t=me.T[n],adm=bz.role=='admin',hs=t.cols.some(c=>c[1
  const lab=Object.fromEntries(t.cols.map(c=>[c[0],c[2]])),ks=d[0]?Object.keys(d[0]).filter(k=>k!='id'&&k!='business_id'):t.cols.map(c=>c[0]);
  const inp=c=>c[1].startsWith('opt')?`<select name="${c[0]}" class="opt" ${c[1]=='optnum'?'data-num="1" ':''}${c[3]?'':'required '}aria-label="${esc(c[2])}"><option value="">${esc(c[2])}${c[3]?' (không bắt buộc)':''}…</option>${op[c[0]].map(o=>`<option value="${esc(o.value)}">${c[1]=='optnum'?f(o.value):esc(o.value)}</option>`).join('')}<option value="__new">＋ Thêm lựa chọn mới…</option></select>`
   :c[1].startsWith('sel')?`<select name="${c[0]}">${so(c).map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`
-  :c[1]=='date'||c[1]=='month'?`<span class="dw"><input name="${c[0]}" data-d="${c[1]}" type="text" inputmode="numeric" maxlength="${c[1]=='date'?10:7}" placeholder="${c[1]=='date'?'dd/mm/yyyy':'mm/yyyy'}" value="${td(c[1])}" aria-label="${esc(c[2])}" required><button type="button" class="cal" aria-label="Chọn ${esc(c[2])} từ lịch">📅</button><input type="${c[1]}" class="hid" tabindex="-1" aria-hidden="true"></span>`
+  :c[1]=='date'||c[1]=='month'?`<span class="dw"><input name="${c[0]}" data-d="${c[1]}" type="text" inputmode="numeric" maxlength="${c[1]=='date'?10:7}" placeholder="${c[1]=='date'?'dd/mm/yyyy':'mm/yyyy'}" value="${td(c[1])}" aria-label="${esc(c[2])}" required><span class="calw"><button type="button" class="cal" aria-label="Chọn ${esc(c[2])} từ lịch">📅</button><input type="${c[1]}" class="hid" tabindex="-1" aria-hidden="true"></span></span>`
   :c[1]=='num'?`<input name="${c[0]}" placeholder="${esc(c[2])}" aria-label="${esc(c[2])}" type="text" inputmode="${c[0]=='kg'?'decimal':'numeric'}" data-n="${c[0]=='kg'?'dec':'int'}" autocomplete="off" required>`
   :`<input name="${c[0]}" placeholder="${esc(c[2])}" aria-label="${esc(c[2])}" type="text" maxlength="200" required>`;
  const form=adm?`<form id="fm">${t.cols.filter(c=>c[1]!='season').map(inp).join('')}<button class="pri" id="sb">Thêm dòng</button><button type="button" id="cx" class="hide">Hủy sửa</button></form>`:'';
@@ -108,8 +108,12 @@ async function tbl(n){const t=me.T[n],adm=bz.role=='admin',hs=t.cols.some(c=>c[1
  if(adm){$d.querySelectorAll('select[data-s]').forEach(x=>x.onchange=async()=>{try{await api(`/api/data/${n}/${x.dataset.s}?b=${bz.id}`,'PATCH',{season:x.value});tbl(n)}catch(e){alert(e.message)}});
   $d.querySelectorAll('select.opt').forEach(x=>x.onchange=async()=>{if(x.value!='__new')return;let v=(prompt(x.dataset.num?'Nhập giá trị mới (số, ví dụ 1.400):':'Tên lựa chọn mới:')||'').trim();if(x.dataset.num&&v)v=String(pn(v));if(!v||(x.dataset.num&&isNaN(+v))){x.selectedIndex=0;return}try{await api('/api/options','POST',{b:bz.id,f:`${n}.${x.name}`,value:v});if(![...x.options].some(o=>o.value==v))x.add(new Option(x.dataset.num?f(v):v,v),x.options.length-1);x.value=v}catch(e){alert(e.message);x.selectedIndex=0}});
   $d.querySelectorAll('.dw').forEach(w=>{const tx=w.querySelector('[data-d]'),h=w.querySelector('.hid'),dt=tx.dataset.d=='date';
-   w.querySelector('.cal').onclick=()=>{const m=tx.value.match(dt?/^(\d{2})\/(\d{2})\/(\d{4})$/:/^(\d{2})\/(\d{4})$/);if(m)h.value=dt?`${m[3]}-${m[2]}-${m[1]}`:`${m[2]}-${m[1]}`;try{h.showPicker()}catch{h.focus()}};
-   h.onchange=()=>{if(h.value)tx.value=dd(h.value)}});
+   if(h.type=='text'){w.querySelector('.calw').hidden=true;return} // trình duyệt không có lịch cho kiểu này: chỉ nhập tay
+   const sync=()=>{const m=tx.value.match(dt?/^(\d{2})\/(\d{2})\/(\d{4})$/:/^(\d{2})\/(\d{4})$/);if(m)h.value=dt?`${m[3]}-${m[2]}-${m[1]}`:`${m[2]}-${m[1]}`};
+   // ô lịch thật nằm trong suốt đè lên nút 📅: chạm trên điện thoại mở thẳng lịch của máy; bàn phím (Tab tới nút) dùng showPicker
+   w.querySelector('.cal').onclick=()=>{sync();try{h.showPicker()}catch{h.focus()}};
+   h.onpointerdown=h.onfocus=sync;h.onclick=()=>{try{h.showPicker()}catch{}};
+   h.onchange=h.oninput=()=>{if(h.value)tx.value=dd(h.value)}});
   $d.querySelectorAll('input[data-n]').forEach(x=>x.oninput=nIn);
   $d.querySelectorAll('input[data-d]').forEach(x=>x.oninput=()=>{const v=x.value.replace(/\D/g,'');x.value=(x.dataset.d=='date'?[v.slice(0,2),v.slice(2,4),v.slice(4,8)]:[v.slice(0,2),v.slice(2,6)]).filter(Boolean).join('/')});
   let eid=null;
