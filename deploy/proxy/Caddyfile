@@ -1,0 +1,12 @@
+# Mỗi web một khối: tên miền -> tên container:cổng.
+# Sửa xong chạy:  docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+thanhphong.tech {
+	encode gzip
+	reverse_proxy quan-ly-dashboard:3000
+}
+
+# Ví dụ web thứ hai sau này:
+# web-khac.com {
+# 	reverse_proxy ten-container-khac:8080
+# }

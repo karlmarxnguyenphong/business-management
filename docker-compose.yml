@@ -1,0 +1,15 @@
+# Chạy app sau reverse proxy Caddy dùng chung (xem deploy/proxy).
+# App KHÔNG mở cổng ra ngoài; Caddy gọi vào qua mạng docker "web".
+services:
+  app:
+    build: .
+    container_name: quan-ly-dashboard
+    restart: unless-stopped
+    volumes:
+      - ./data:/data          # data.db nằm ở ./data/data.db trên VPS
+    networks:
+      - web
+
+networks:
+  web:
+    external: true
