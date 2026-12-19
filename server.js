@@ -13,7 +13,7 @@ cafe_labor:{b:2,label:'Tính Công',gen:'amount REAL GENERATED ALWAYS AS (ROUND(
 cafe_sales:{b:2,label:'Sổ Thu',gen:'amount REAL GENERATED ALWAYS AS (ROUND(kg*unit_price)) STORED',cols:[['sale_date','date','Ngày'],['kg','num','Số kí'],['unit_price','num','Đơn giá'],['source','opt','Nguồn thu'],['season','season','Mùa vụ']]},
 // Phòng trọ: phòng có tên người thuê = đang thuê, để trống = phòng trống. Hóa đơn tháng ở bảng rental_bills (trang riêng)
 rental_rooms:{b:3,label:'Danh sách phòng',ord:'area,length(room),room',hint:'Phòng có tên người thuê là đang thuê; xóa tên người thuê khi phòng trống. Giá điện, giá nước, phí khác (rác, wifi… mỗi tháng) được dùng khi lập hóa đơn. Điện/nước ban đầu là chỉ số đồng hồ lúc bắt đầu, dùng cho hóa đơn đầu tiên của phòng.',
- cols:[['area','opt','Dãy / Khu'],['room','text','Phòng'],['rent','num','Giá thuê'],['tenant','text','Người thuê',1],['phone','text','SĐT',1],['move_in','date','Ngày vào',1],['deposit','num','Tiền cọc',1],['elec_price','num','Giá điện / số'],['water_price','num','Giá nước / khối'],['other_fee','num','Phí khác',1],['elec_start','num','Điện ban đầu',1],['water_start','num','Nước ban đầu',1]]}};
+ cols:[['area','opt','Dãy / Khu'],['room','text','Phòng'],['rent','num','Giá thuê'],['tenant','text','Người thuê',1],['phone','text','SĐT',1],['move_in','date','Ngày vào',1],['deposit','num','Tiền cọc',1],['elec_price','optnum','Giá điện / số'],['water_price','optnum','Giá nước / khối'],['other_fee','num','Phí khác',1],['elec_start','num','Điện ban đầu',1],['water_start','num','Nước ban đầu',1]]}};
 db.exec(`CREATE TABLE IF NOT EXISTS businesses(id INTEGER PRIMARY KEY,name TEXT,type TEXT);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,name TEXT,password_hash TEXT,is_active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS user_business_roles(user_id INT,business_id INT,role TEXT CHECK(role IN('admin','viewer')),PRIMARY KEY(user_id,business_id));CREATE TABLE IF NOT EXISTS options(id INTEGER PRIMARY KEY,business_id INT,field TEXT,value TEXT,UNIQUE(business_id,field,value));CREATE TABLE IF NOT EXISTS settings(business_id INT,key TEXT,value TEXT,PRIMARY KEY(business_id,key));
@@ -44,11 +44,14 @@ if(!db.prepare('SELECT 1 FROM users WHERE is_admin=1 AND is_active=1').get()){
 [['admin@local','admin123'],['xem@local','xem123']].forEach(([e,p])=>{const u=db.prepare('SELECT id,password_hash FROM users WHERE email=? AND must_change=0').get(e);if(u&&bc.compareSync(p,u.password_hash))db.prepare('UPDATE users SET must_change=1 WHERE id=?').run(u.id)});
 // Nâng cấp DB cũ: thêm cột Mùa vụ cho 3 sổ cafe, mặc định = năm của ngày
 for(const t of ['cafe_expenses','cafe_labor','cafe_sales']){addCol(t,'season','TEXT');db.exec(`UPDATE ${t} SET season=substr(${T[t].cols[0][0]},1,4) WHERE season IS NULL OR season=''`)}
-[['pharmacy_expenses','note','note'],['cafe_labor','team','team'],['cafe_expenses','description','description'],['cafe_expenses','vendor','vendor'],['cafe_sales','source','source'],['cafe_labor','unit_price','CAST(CAST(unit_price AS INTEGER) AS TEXT)']].forEach(([t,c,e])=>db.exec(`INSERT OR IGNORE INTO options(business_id,field,value) SELECT DISTINCT business_id,'${t}.${c}',${e} FROM ${t} WHERE ${c} IS NOT NULL AND ${c}<>''`));
+const seedOpt=(key,list)=>{if(db.prepare("SELECT 1 FROM settings WHERE business_id=0 AND key=?").get(key))return;
+ db.transaction(()=>{list.forEach(([t,c,e])=>db.exec(`INSERT OR IGNORE INTO options(business_id,field,value) SELECT DISTINCT business_id,'${t}.${c}',${e} FROM ${t} WHERE ${c} IS NOT NULL AND ${c}<>''`));db.prepare("INSERT INTO settings VALUES(0,?,'1')").run(key)})()};
+seedOpt('seed_opts_v1',[['pharmacy_expenses','note','note'],['cafe_labor','team','team'],['cafe_expenses','description','description'],['cafe_expenses','vendor','vendor'],['cafe_sales','source','source'],['cafe_labor','unit_price','CAST(CAST(unit_price AS INTEGER) AS TEXT)']]);
 // Sổ Chuyển Khoản bản cũ chia tay phần vốn/lợi nhuận: gộp về "Tiền CK" (lợi nhuận nay tự tính)
 db.exec("UPDATE pharmacy_transfers SET kind='in' WHERE kind IN('in_cost','in_profit')");
 // "Nhập hàng bằng CK" đổi thành "Rút tiền đưa vào két" (chủ rút tiền tài khoản đưa nhân viên trả tiền hàng)
 db.exec("UPDATE pharmacy_transfers SET kind='to_cash' WHERE kind='purchase'");
+seedOpt('seed_opts_rental_price',[['rental_rooms','elec_price','CAST(CAST(elec_price AS INTEGER) AS TEXT)'],['rental_rooms','water_price','CAST(CAST(water_price AS INTEGER) AS TEXT)']]);
 // Phòng trọ: mảng kinh doanh thứ 3 + bảng hóa đơn tháng. Hóa đơn lưu lại thông tin phòng lúc lập (xóa/sửa phòng không làm đổi hóa đơn cũ)
 db.exec(`INSERT OR IGNORE INTO businesses VALUES(3,'Phòng Trọ','rental');
 CREATE TABLE IF NOT EXISTS rental_bills(id INTEGER PRIMARY KEY,business_id INT NOT NULL,month TEXT NOT NULL,room_id INT NOT NULL,area TEXT,room TEXT,tenant TEXT,
@@ -175,7 +178,13 @@ app.get('/api/dashboard',...A,(req,res)=>{const b=+req.query.b;if(!role(req,b))r
  res.json({type,rows:Object.values(m).sort((x,y)=>x.m<y.m?-1:1)})});
 // Danh sách lựa chọn (select) do người có quyền sửa tự thêm
 const okf=f=>{const[t,c]=(f||'').split('.');return f=='season.years'||T[t]?.cols.some(x=>x[0]==c&&x[1].startsWith('opt'))};
-app.get('/api/options',...A,(req,res)=>{const b=+req.query.b;if(!role(req,b)||!okf(req.query.f))return res.status(403).json({error:'Không có quyền'});res.json(q('SELECT value FROM options WHERE business_id=? AND field=? ORDER BY value',b,req.query.f))});
+// Số dòng sổ sách đang dùng 1 lựa chọn (để báo trước khi xóa)
+const optUse=(b,f,v)=>{const[t,c]=f.split('.'),col=T[t]?.cols.find(x=>x[0]==c);if(!col)return 0;return db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE business_id=? AND ${c}=?`).get(b,col[1]=='optnum'?+v:v).n};
+app.get('/api/options',...A,(req,res)=>{const b=+req.query.b,f=req.query.f;if(!role(req,b)||!okf(f))return res.status(403).json({error:'Không có quyền'});
+ res.json(q('SELECT value FROM options WHERE business_id=? AND field=? ORDER BY value',b,f).map(o=>req.query.use?{...o,n:optUse(b,f,o.value)}:o))});
+// Xóa lựa chọn khỏi danh sách (dòng sổ sách đã ghi giữ nguyên giá trị)
+app.delete('/api/options',...A,(req,res)=>{const{b,f,value}=req.body||{};if(role(req,b)!='admin'||!okf(f)||f=='season.years')return res.status(403).json({error:'Không có quyền'});
+ const r=db.prepare('DELETE FROM options WHERE business_id=? AND field=? AND value=?').run(b,f,String(value??''));res.json({ok:1,deleted:r.changes})});
 app.post('/api/options',...A,(req,res)=>{const{b,f,value}=req.body,v=String(value||'').trim();if(role(req,b)!='admin'||!okf(f)||!v||v.length>100||(f=='season.years'&&!/^\d{4}$/.test(v)))return res.status(403).json({error:'Không có quyền hoặc dữ liệu không hợp lệ'});db.prepare('INSERT OR IGNORE INTO options(business_id,field,value) VALUES(?,?,?)').run(b,f,v);res.json({ok:1})});
 // Mùa vụ đang làm việc (chọn 1 lần, dòng mới tự gán theo mùa vụ này)
 app.get('/api/settings',...A,(req,res)=>{const b=+req.query.b;if(!role(req,b))return res.status(403).json({error:'Không có quyền'});res.json({season:db.prepare("SELECT value FROM settings WHERE business_id=? AND key='season'").get(b)?.value||''})});
