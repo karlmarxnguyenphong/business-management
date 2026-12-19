@@ -3,15 +3,15 @@
 <meta name="referrer" content="no-referrer">
 <style>
 :root{--bg:#1a1d21;--card:#212529;--line:#2e3338;--tx:#ced4da;--hd:#f1f3f5;--mut:#878a99;--teal:#0ab39c;--blue:#299cdb;--org:#f7b84b;--red:#f06548;--ind:#405189;--sw:250px}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
 .hide{display:none!important}h1,h2,h3,p{margin:0}
 aside{position:fixed;inset:0 auto 0 0;width:var(--sw);background:var(--card);border-right:1px solid var(--line);padding:16px 12px;overflow:auto;z-index:30;transition:transform .2s}
 .brand{font-size:18px;font-weight:600;color:var(--hd);padding:4px 10px 18px}
 nav p{font-size:11px;letter-spacing:.05em;color:var(--mut);padding:14px 10px 6px}
 nav a{display:block;padding:9px 10px;border-radius:6px;color:var(--mut);cursor:pointer}nav a:hover{color:var(--hd)}nav a.on{color:#fff;background:#2a3036}
-.wrap{margin-left:var(--sw);transition:margin .2s}body.col .wrap{margin-left:0}body.col aside{transform:translateX(-100%)}
+.wrap{margin-left:var(--sw);transition:margin .2s;min-width:0;overflow-x:clip}body.col .wrap{margin-left:0}body.col aside{transform:translateX(-100%)}
 header{position:sticky;top:0;z-index:20;height:60px;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--card);border-bottom:1px solid var(--line)}
-header .sp{flex:1}.av{width:34px;height:34px;border-radius:50%;background:var(--org);color:#222;display:grid;place-items:center;font-weight:700}
+header .sp{flex:1}header>*{flex-shrink:0}#bs{flex:0 1 auto;min-width:0;max-width:100%;text-overflow:ellipsis}.av{width:34px;height:34px;border-radius:50%;background:var(--org);color:#222;display:grid;place-items:center;font-weight:700}
 button,select,input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 12px}
 button{cursor:pointer}.pri{background:var(--teal);border-color:var(--teal);color:#fff}.ic{padding:5px 10px;font-size:18px;background:none;border:0}
 :focus-visible{outline:2px solid var(--blue);outline-offset:1px}
@@ -43,12 +43,12 @@ form.pf{display:block;padding:0;border:0}.pf input{width:100%;margin-bottom:10px
 @media(max-width:991px){aside{transform:translateX(-100%)}body.open aside{transform:none}.wrap,body.col .wrap{margin-left:0}body.col aside{transform:translateX(-100%)}
  body.open #ov{display:block;position:fixed;inset:0;background:#0008;z-index:25}}
 @media(max-width:575px){.g4{grid-template-columns:1fr}main{padding:16px}.st{grid-template-columns:repeat(2,1fr)}.st div:nth-child(2){border-right:0}.st div:nth-child(-n+2){border-bottom:1px solid var(--line)}
- header{padding:0 10px}#who{display:none}form input,form select{width:100%}.top>*{width:100%}.top select{width:100%}}
+ input,select,textarea{font-size:16px}header{padding:0 10px;gap:8px}#who{display:none}#out{padding:7px 10px}form input,form select{width:100%}.top>*{width:100%}.top select{width:100%}}
 @media(max-width:767px){.x{display:none}}
 .sum{margin-left:auto;align-self:center;text-align:right;color:var(--mut)}.sum b{color:var(--hd);font-size:15px}
-.dw{position:relative;display:inline-flex;gap:4px}.dw input[data-d]{width:128px}.dw .cal{padding:5px 9px}.calw{position:relative;display:inline-flex}.calw[hidden]{display:none}.dw .hid{position:absolute;inset:0;width:100%;height:100%;min-width:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px;-webkit-appearance:none;appearance:none}
+.dw{position:relative;display:inline-flex;gap:4px}.dw input[data-d]{width:128px}.dw .cal{padding:5px 9px}.calw{position:relative;display:inline-flex;overflow:hidden}.calw[hidden]{display:none}.dw .hid{position:absolute;inset:0;width:100%;height:100%;min-width:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px;-webkit-appearance:none;appearance:none}
 tr.ed td{background:#2a3036}td button+button{margin-left:6px}
-@media(max-width:575px){.dw{width:100%}.dw input[data-d]{flex:1;width:auto}}
+@media(max-width:575px){.dw{width:100%}.dw input[data-d]{flex:1;width:auto;min-width:0}}
 </style></head><body>
 <div id="login" class="hide"><h1>Quản lý kinh doanh</h1><form id="lf" class="pf"><input id="em" name="username" type="email" placeholder="Email" aria-label="Email" autocomplete="username" maxlength="120" required><input id="pw" name="password" type="password" placeholder="Mật khẩu" aria-label="Mật khẩu" autocomplete="current-password" required><button class="pri" id="go" style="width:100%">Đăng nhập</button><p class="err" id="le" role="alert"></p></form></div>
 <div id="chg" class="hide"></div>

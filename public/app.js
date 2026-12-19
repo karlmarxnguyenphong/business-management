@@ -26,7 +26,7 @@ async function init(){try{me=await api('/api/me')}catch{me=null;show('login');re
  if(me.must_change){$('#chg').innerHTML=`<h1>Đổi mật khẩu</h1><p class="mut" style="margin-bottom:14px">Xin chào ${esc(me.name)}. Bạn đang dùng mật khẩu tạm hoặc mật khẩu mặc định, hãy đặt mật khẩu mới để tiếp tục.</p>${pwForm('c')}<button id="cout" style="width:100%;margin-top:6px">Đăng xuất</button>`;
   show('chg');bindPw('c',init);$('#cout').onclick=logout;return}
  show('app');$('#who').textContent=me.name;$('#av').textContent=(me.name||'?')[0].toUpperCase();
- $('#bs').innerHTML=me.businesses.map(b=>`<option value="${b.id}">${esc(b.name)} · ${b.role=='admin'?'xem & sửa':'chỉ xem'}</option>`).join('');$('#bs').classList.toggle('hide',!me.businesses.length);
+ $('#bs').innerHTML=me.businesses.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');$('#bs').classList.toggle('hide',!me.businesses.length);
  if(bz&&me.businesses.some(b=>b.id==bz.id))$('#bs').value=bz.id;pick()}
 $('#lf').onsubmit=async e=>{e.preventDefault();$('#le').textContent='';const btn=$('#go');btn.disabled=true;
  try{await api('/api/login','POST',{email:$('#em').value,password:$('#pw').value});$('#pw').value='';view='dash';init()}catch(x){$('#le').textContent=x.message}btn.disabled=false};
